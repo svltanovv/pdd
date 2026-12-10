@@ -123,18 +123,18 @@
 
   function heroScene(host) {
     const s = new Scene(host, { w: 520, h: 360, label: 'Дорога с машинами и знаками' });
-    s.cross(260, 190, { lw: 34, mid: 'solid', stop: true });
-    s.zebra(198, 120, 124, 18); s.zebra(198, 242, 124, 18);
+    /* horizontal road is the main one (2.1), the vertical one yields (2.4); every sign stands on the right of its approach */
+    s.cross(260, 190, { lw: 34, zebra: 'ns' });
     [[80, 70], [440, 70], [80, 310], [440, 300]].forEach(([x, y], i) => i % 2 ? s.house(x, y, 1.1) : s.tree(x, y, 18));
-    s.tree(150, 60, 14); s.tree(380, 320, 14);
-    s.sign('2.1', 196, 104, 30); s.sign('2.4', 340, 270, 30); s.sign('1.20', 340, 100, 28);
+    s.tree(150, 40, 14); s.tree(390, 330, 14);
+    s.signAt('w', '2.1', { size: 26 }); s.signAt('e', '2.1', { size: 26 }); s.signAt('s', '2.4', { size: 26 }); s.signAt('n', '2.4', { size: 26 });
     const a = s.car({ color: '#e2463c' }), b = s.car({ color: '#2b6cc4' }), c = s.car({ kind: 'bus' });
     const run = () => s.play([
       { o: a, d: 'M-40 207 H560', t0: 0, t1: .55 },
       { o: c, d: 'M560 173 H-60', t0: .1, t1: .8, e: 'lin' },
-      { o: b, d: 'M277 400 V290', t0: 0, t1: .35 },
-      { o: b, d: 'M277 290 V250', t0: .6, t1: .75 },
-      { o: b, d: 'M277 250 Q277 207 320 207 H560', t0: .75, t1: 1 }
+      { o: b, d: 'M277 400 V300', t0: 0, t1: .35 },
+      { o: b, d: 'M277 300 V262', t0: .45, t1: .62 },
+      { o: b, d: 'M277 262 V240 Q277 207 320 207 H560', t0: .66, t1: 1 }
     ], 7000, () => setTimeout(run, 600));
     s.wrap.classList.add('bare');
     run();
@@ -247,16 +247,20 @@
   function signs() {
     const v = main();
     const fams = ['warn', 'prio', 'ban', 'must', 'info', 'serv', 'plate'];
-    const groups = { warn: ['warn'], prio: ['prio'], ban: ['ban', 'end'], must: ['must'], info: ['info', 'town'], serv: ['serv'], plate: ['plate'] };
-    v.innerHTML = `<section class="band"><h1>Тренажёр знаков</h1><p>Нажмите на знак, чтобы увидеть, что он значит. Или включите режим «Угадай знак».</p>
+    const groups = { warn: ['warn'], prio: ['prio'], ban: ['ban'], must: ['must'], info: ['info'], serv: ['serv'], plate: ['plate'] };
+    v.innerHTML = `<section class="band"><h1>Тренажёр знаков</h1><p>Все ${SIGNS.list.length} знаков по действующим Правилам дорожного движения РК — с официальными названиями и номерами. Нажмите на знак, чтобы увидеть, что он значит, или включите режим «Угадай знак».</p>
       <div class="btns"><button class="btn pri" id="guess" type="button">Угадай знак</button></div><div id="gbox"></div>
-      ${fams.map(f => `<h2>${SIGNS.fam[f]}</h2><div class="sgal">${SIGNS.list.filter(s => groups[f].includes(s.f)).map(s => `<button class="sgc" type="button" data-c="${s.c}">${SIGNS.html(s.c, 60)}<b>${s.c}</b><span>${esc(s.n)}</span><em>${esc(s.m)}</em></button>`).join('')}</div>`).join('')}</section>`;
+      <nav class="toc scroll fams">${fams.map(f => `<button type="button" data-go="fam-${f}">${SIGNS.fam[f]}</button>`).join('')}</nav>
+      ${fams.map(f => `<h2 id="fam-${f}">${SIGNS.fam[f]}</h2><div class="sgal">${SIGNS.list.filter(s => groups[f].includes(s.f)).map(s => `<button class="sgc" type="button" data-c="${s.c}">${SIGNS.html(s.c, 60)}<b>${s.c}</b><span>${esc(s.n)}</span><em>${esc(s.m)}</em></button>`).join('')}</div>`).join('')}</section>`;
     v.querySelectorAll('.sgc').forEach(b => b.addEventListener('click', () => b.classList.toggle('open')));
+    v.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { const t = document.getElementById(b.dataset.go); t && t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+    v.querySelector('.band').insertAdjacentHTML('beforeend', '<p class="muted small">Изображения знаков — официальные рисунки по стандарту (Wikimedia Commons, общественное достояние; набор @road-signs/kz, лицензия MIT).</p>');
     $('#guess').addEventListener('click', () => {
       const pool = shuffle(SIGNS.list).slice(0, 15);
       const items = pool.map((s, i) => {
-        const others = shuffle(SIGNS.list.filter(x => x.c !== s.c && x.f === s.f)).slice(0, 3);
-        const opts = [s, ...(others.length >= 3 ? others : shuffle(SIGNS.list.filter(x => x.c !== s.c)).slice(0, 3))];
+        const uniq = arr => { const seen = new Set(); return arr.filter(x => !seen.has(x.n) && seen.add(x.n)); };
+        const others = uniq(shuffle(SIGNS.list.filter(x => x.n !== s.n && x.f === s.f))).slice(0, 3);
+        const opts = [s, ...(others.length >= 3 ? others : uniq(shuffle(SIGNS.list.filter(x => x.n !== s.n))).slice(0, 3))];
         return { id: 'sign-' + s.c, q: ['Как называется этот знак?', opts.map(o => o.n), 0, `Это знак ${s.c} «${s.n}». ${s.m}`, s.c] };
       });
       const box = $('#gbox'); box.className = 'gbox'; runTest(box, items, {}); box.scrollIntoView({ behavior: 'smooth' });

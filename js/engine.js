@@ -84,35 +84,64 @@
       }
       return { x, w, lw, lane: i => x + lw * i + lw / 2 };
     }
-    /* cross intersection of a horizontal and vertical 2-lane road, center cx, cy */
+    /* Intersection of a horizontal and a vertical two-way road centred at cx, cy.
+       Right-hand traffic: eastbound = lower half, westbound = upper half, northbound = right half, southbound = left half.
+       opt.arms 'nesw' (which arms exist), opt.zebra 'ns' etc. (crosswalk next to the intersection on that arm),
+       opt.stop 'nesw' (stop line for the approach on that arm, placed before the crosswalk), opt.mid line style. */
     cross(cx, cy, opt) {
-      opt = opt || {}; const lw = opt.lw || 32, n = opt.lanes || 2, half = n * lw / 2;
-      const hFill = opt.hFill || C.asphalt, vFill = opt.vFill || C.asphalt;
-      if (opt.walk !== false) {
-        this.rect(0, cy - half - 22, this.w, 20, C.walk, 'ground'); this.rect(0, cy + half + 2, this.w, 20, C.walk, 'ground');
-        this.rect(cx - half - 22, 0, 20, this.h, C.walk, 'ground'); this.rect(cx + half + 2, 0, 20, this.h, C.walk, 'ground');
+      opt = opt || {};
+      const lw = opt.lw || 36, n = opt.lanes || 2, half = n * lw / 2;
+      const arms = opt.arms || 'nesw', has = a => arms.includes(a);
+      const W = this.w, Ht = this.h, sw = 20, gap = 2, walk = opt.walk !== false;
+      const R = (x, y, w, h, f, l) => this.rect(x, y, w, h, f, l || 'ground');
+      if (walk) {
+        const top = cy - half - gap - sw, bot = cy + half + gap, lef = cx - half - gap - sw, rig = cx + half + gap;
+        if (has('w')) { R(0, top, cx - half, sw, C.walk); R(0, bot, cx - half, sw, C.walk); }
+        if (has('e')) { R(cx + half, top, W - cx - half, sw, C.walk); R(cx + half, bot, W - cx - half, sw, C.walk); }
+        if (has('n')) { R(lef, 0, sw, cy - half, C.walk); R(rig, 0, sw, cy - half, C.walk); }
+        if (has('s')) { R(lef, cy + half, sw, Ht - cy - half, C.walk); R(rig, cy + half, sw, Ht - cy - half, C.walk); }
+        /* corners, and sidewalk continuing past a missing arm */
+        [[lef, top], [rig, top], [lef, bot], [rig, bot]].forEach(([x, y]) => R(x, y, sw, sw, C.walk));
+        if (!has('n')) R(cx - half, top, 2 * half, sw, C.walk);
+        if (!has('s')) R(cx - half, bot, 2 * half, sw, C.walk);
+        if (!has('w')) R(lef, cy - half, sw, 2 * half, C.walk);
+        if (!has('e')) R(rig, cy - half, sw, 2 * half, C.walk);
       }
-      if (opt.noRight) { this.rect(0, cy - half, cx + half, 2 * half, hFill, 'road'); }
-      else this.rect(0, cy - half, this.w, 2 * half, hFill, 'road');
-      if (opt.noTop) this.rect(cx - half, cy - half, 2 * half, this.h - cy + half, vFill, 'road');
-      else this.rect(cx - half, 0, 2 * half, this.h, vFill, 'road');
-      if (opt.vOnTop) this.rect(cx - half, opt.noTop ? cy - half : 0, 2 * half, opt.noTop ? this.h : this.h, vFill, 'road');
-      const m = opt.mid || 'dash';
+      const hF = opt.hFill || C.asphalt, vF = opt.vFill || C.asphalt;
+      if (has('w') || has('e')) R(has('w') ? 0 : cx - half, cy - half, (has('e') ? W : cx + half) - (has('w') ? 0 : cx - half), 2 * half, hF, 'road');
+      if (has('n') || has('s')) R(cx - half, has('n') ? 0 : cy - half, 2 * half, (has('s') ? Ht : cy + half) - (has('n') ? 0 : cy - half), vF, 'road');
+      R(cx - half, cy - half, 2 * half, 2 * half, opt.boxFill || hF, 'road');
+      const m = opt.mid || 'dash', zw = 16, zg = 4, zb = opt.zebra === true ? arms : (opt.zebra || ''), st = opt.stop === true ? arms : (opt.stop || '');
+      const off = a => 4 + (zb.includes(a) ? zw + zg + 6 : 0);
       if (m !== 'none') {
-        this.laneLine(0, cy, cx - half - 4, cy, m); if (!opt.noRight) this.laneLine(cx + half + 4, cy, this.w, cy, m);
-        if (!opt.noTop) this.laneLine(cx, 0, cx, cy - half - 4, m); this.laneLine(cx, cy + half + 4, cx, this.h, m);
+        if (has('w')) this.laneLine(0, cy, cx - half - off('w'), cy, m);
+        if (has('e')) this.laneLine(cx + half + off('e'), cy, W, cy, m);
+        if (has('n')) this.laneLine(cx, 0, cx, cy - half - off('n'), m);
+        if (has('s')) this.laneLine(cx, cy + half + off('s'), cx, Ht, m);
       }
-      if (opt.stop) {
-        this.line(cx - half - 4, cy, cx - half - 4, cy + half, { 'stroke-width': 4 });
-        this.line(cx + half + 4, cy - half, cx + half + 4, cy, { 'stroke-width': 4 });
-        this.line(cx - half, cy - half - 4, cx, cy - half - 4, { 'stroke-width': 4 });
-        this.line(cx, cy + half + 4, cx + half, cy + half + 4, { 'stroke-width': 4 });
-      }
-      return { cx, cy, half, lw };
+      if (zb.includes('n') && has('n')) this.zebra(cx - half, cy - half - zg - zw, 2 * half, zw, false);
+      if (zb.includes('s') && has('s')) this.zebra(cx - half, cy + half + zg, 2 * half, zw, false);
+      if (zb.includes('w') && has('w')) this.zebra(cx - half - zg - zw, cy - half, zw, 2 * half, true);
+      if (zb.includes('e') && has('e')) this.zebra(cx + half + zg, cy - half, zw, 2 * half, true);
+      const stopAt = {};
+      if (st.includes('w') && has('w')) { const x = cx - half - off('w'); this.line(x, cy + 2, x, cy + half - 2, { 'stroke-width': 4 }); stopAt.w = x; }
+      if (st.includes('e') && has('e')) { const x = cx + half + off('e'); this.line(x, cy - half + 2, x, cy - 2, { 'stroke-width': 4 }); stopAt.e = x; }
+      if (st.includes('n') && has('n')) { const y = cy - half - off('n'); this.line(cx - half + 2, y, cx - 2, y, { 'stroke-width': 4 }); stopAt.n = y; }
+      if (st.includes('s') && has('s')) { const y = cy + half + off('s'); this.line(cx + 2, y, cx + half - 2, y, { 'stroke-width': 4 }); stopAt.s = y; }
+      this.X = { cx, cy, half, lw, arms, walk, stopAt, off,
+        lane: { e: cy + half / 2, w: cy - half / 2, n: cx + half / 2, s: cx - half / 2 } };
+      return this.X;
     }
-    zebra(x, y, w, h, vertical) {
+    /* road sign on the right-hand side of the approach that comes from arm a ('s' = cars driving north, etc.) */
+    signAt(a, code, opt) {
+      opt = opt || {}; const X = this.X; const d = opt.d || 60, side = (X.walk ? 24 : 4) + (opt.side || 16), size = opt.size || 30;
+      const p = { s: [X.cx + X.half + side, X.cy + X.half + d], n: [X.cx - X.half - side, X.cy - X.half - d], w: [X.cx - X.half - d, X.cy + X.half + side], e: [X.cx + X.half + d, X.cy - X.half - side] }[a];
+      return this.sign(code, p[0], p[1], size, opt.layer);
+    }
+    /* crosswalk: forHorizontalRoad=true draws bars along a horizontal road (stacked top to bottom) */
+    zebra(x, y, w, h, forHorizontalRoad) {
       const g = el('g', null, this.L.mark);
-      if (vertical) for (let i = 0; i < h; i += 10) el('rect', { x, y: y + i, width: w, height: 6, fill: C.line }, g);
+      if (forHorizontalRoad) for (let i = 0; i < h; i += 10) el('rect', { x, y: y + i, width: w, height: 6, fill: C.line }, g);
       else for (let i = 0; i < w; i += 10) el('rect', { x: x + i, y, width: 6, height: h, fill: C.line }, g);
       return g;
     }
@@ -139,7 +168,7 @@
       const kind = opt.kind || 'car';
       const g = el('g', null, this.L.car);
       const body = el('g', null, g);
-      const col = opt.color || '#e2463c';
+      const col = opt.color || ({ truck: '#2b7bb9', bus: '#f2b632', tractor: '#3a8f3a', bike: '#2a6', moto: '#2a6' })[kind] || '#e2463c';
       if (kind === 'car' || kind === 'police' || kind === 'ambulance' || kind === 'taxi') {
         el('rect', { x: -15, y: -8, width: 30, height: 16, rx: 4, fill: '#000', opacity: .18, transform: 'translate(2,2)' }, body);
         el('rect', { x: -15, y: -8, width: 30, height: 16, rx: 4, fill: col, stroke: '#fff', 'stroke-width': 1 }, body);
@@ -194,6 +223,17 @@
       el('line', { x1: 0, y1: 0, x2: 0, y2: 26 * s + 6, stroke: '#666', 'stroke-width': 2 }, g);
       const inner = el('g', { transform: `scale(${s})` }, g);
       inner.innerHTML = window.SIGNS ? SIGNS.svg(code) : '';
+      return g;
+    }
+    /* speed limit sign 3.24 with any number; opt.temp draws it on a portable tripod stand */
+    speed(n, x, y, size, opt) {
+      opt = opt || {}; const k = (size || 30) / 44;
+      const g = el('g', { transform: `translate(${x},${y})` }, this.L[opt.layer || 'top']);
+      if (opt.temp) { el('path', { d: `M0 0 L${-12 * k} ${34 * k} M0 0 L${12 * k} ${34 * k} M0 0 V${36 * k}`, stroke: '#444', 'stroke-width': 2.2 }, g); }
+      else el('line', { x1: 0, y1: 0, x2: 0, y2: 26 * k + 6, stroke: '#666', 'stroke-width': 2 }, g);
+      const inner = el('g', { transform: `scale(${k})` }, g);
+      el('circle', { r: 20, fill: '#fff', stroke: '#d6302a', 'stroke-width': 5 }, inner);
+      const t = el('text', { x: 0, y: 6, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 700, fill: '#111', 'font-family': 'Arial, sans-serif' }, inner); t.textContent = n;
       return g;
     }
     tlight(x, y, opt) {
